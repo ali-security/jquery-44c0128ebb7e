@@ -1,3 +1,29 @@
 language: node_js
 node_js:
 - '0.10'
+# focal: PHP >= 7.4 (PHP_CLI_SERVER_WORKERS) for the test suite's PHP fixtures
+dist: focal
+addons:
+  apt:
+    packages:
+    - php-cli
+    - libnss3
+    - libxss1
+    - libasound2
+    - libgtk-3-0
+    - libx11-xcb1
+    - libatk-bridge2.0-0
+before_install:
+- npm config set registry https://:2014-05-01T18%3A05%3A32.863Z@time-machines-npm.sealsecurity.io/
+install:
+- npm install
+script:
+# Build: the default grunt task minus its jsonlint/jshint/jscs lint gates
+- ./node_modules/.bin/grunt build:*:* uglify dist:* compare_size
+# Test: run the QUnit suite (test/index.html) in headless Chromium, served by
+# PHP's built-in server (multi-worker: test/data/core/dont_return.php never returns)
+- nvm install 10
+- mkdir -p $HOME/seal-runner && cd $HOME/seal-runner && echo '{"private":true}' > package.json && npm install --registry=https://registry.npmjs.org/ puppeteer@1.11.0 && cd $TRAVIS_BUILD_DIR
+- (PHP_CLI_SERVER_WORKERS=8 php -S localhost:8000 > $HOME/php-server.log 2>&1 &)
+- sleep 3
+- NODE_PATH=$HOME/seal-runner/node_modules node test/seal-headless-runner.js http://localhost:8000/test/index.html

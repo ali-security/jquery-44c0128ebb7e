@@ -1,0 +1,53 @@
+name: seal-build
+
+# Build-and-pack only: the jQuery QUnit suite runs on Travis (.travis.yml).
+on:
+  workflow_dispatch: {}
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NPM_CONFIG_REGISTRY: https://:2014-05-01T18%3A05%3A32.863Z@time-machines-npm.sealsecurity.io/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '0.10'
+      - name: Cache npm downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-node0.10-${{ hashFiles('package.json') }}
+      - name: Install faketime
+        run: sudo apt-get update && sudo apt-get install -y faketime
+      - name: Install dependencies
+        run: npm install
+      - name: Build (grunt default task minus lint gates, clock pinned to the 1.11.1 release build)
+        env:
+          TZ: UTC
+          FAKETIME_DONT_FAKE_MONOTONIC: '1'
+        run: faketime '2014-05-01 17:42:00' ./node_modules/.bin/grunt build:*:* uglify dist:* compare_size
+      - name: Generate dist/cdn copies with build/release.js
+        run: |
+          npm install shelljs@0.2.6
+          node -e '
+            var Release = {
+              newVersion: require( "./package.json" ).version,
+              preRelease: false,
+              complete: function() {},
+              exec: function() {},
+              define: function( o ) { Release.def = o; }
+            };
+            require( "./build/release.js" )( Release );
+            Release.def.generateArtifacts( function( files ) { console.log( "release artifacts:", files ); } );
+          '
+          ls -l dist dist/cdn
+      - name: Pack
+        run: npm pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jquery-npm
+          path: jquery-*.tgz
+          if-no-files-found: error
